@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CANWIN HR Services - Live Payslip Generator & Mailer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+<style>
+  :root { --primary: #005696; --accent: #e65100; --success: #1a7f37; --bg: #f4f6f9; --card: #ffffff; --border: #d0d7de; }
+  * { box-sizing: border-box; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; background: var(--bg); margin: 0; color: #1f2328; }
+  .navbar { background: var(--primary); color: #fff; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; }
+  .navbar h1 { margin: 0; font-size: 18px; }
+  .container { max-width: 1240px; margin: 20px auto; padding: 0 16px; display: grid; grid-template-columns: 360px 1fr; gap: 20px; }
+  @media (max-width: 900px) { .container { grid-template-columns: 1fr; } }
+  .panel { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 18px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+  .panel h2 { margin-top: 0; font-size: 14.5px; border-bottom: 1px solid #eee; padding-bottom: 8px; color: var(--primary); }
+  .btn { display: block; width: 100%; padding: 10px 14px; border: none; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer; margin-bottom: 8px; }
+  .btn:hover { opacity: 0.92; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-accent { background: var(--accent); color: #fff; }
+  .btn-success { background: var(--success); color: #fff; }
+  .btn-outline { background: #fff; color: var(--primary); border: 1px solid var(--primary); }
+  .input-group { margin-bottom: 10px; }
+  .input-group label { display: block; font-size: 11.5px; font-weight: 600; margin-bottom: 4px; color: #444; }
+  .input-group input { width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 5px; font-size: 12.5px; }
+  .upload-box { border: 2px dashed #b0bec5; border-radius: 6px; padding: 14px; text-align: center; margin-bottom: 10px; background: #fafbfc; cursor: pointer; }
+  .upload-box:hover { border-color: var(--primary); }
+  .upload-box input { display: none; }
+  .emp-list { max-height: 260px; overflow-y: auto; border: 1px solid #e1e4e8; border-radius: 6px; margin-bottom: 12px; }
+  .emp-item { padding: 8px 12px; border-bottom: 1px solid #eee; cursor: pointer; font-size: 12.5px; display: flex; justify-content: space-between; align-items: center; }
+  .emp-item:hover { background: #f0f4f8; }
+  .emp-item.active { background: #e3f2fd; font-weight: 600; border-left: 3px solid var(--primary); }
+  .emp-sub { font-size: 11px; color: #666; font-weight: normal; }
+  .badge { font-size: 10px; padding: 2px 6px; border-radius: 10px; background: #eee; color: #333; }
+  .badge.sent { background: #dafbe1; color: #1a7f37; }
+  .badge.err { background: #ffebe9; color: #cf222e; }
+  .preview-wrapper { overflow-x: auto; background: #e9ecef; padding: 20px; border-radius: 6px; display: flex; justify-content: center; }
+  #payslip-preview { background: #fff; width: 720px; min-width: 720px; padding: 20px; color: #111; box-shadow: 0 2px 10px rgba(0,0,0,0.12); }
+  .payslip-box { border: 1.5px solid #222; width: 100%; background: #fff; }
+  .header-table { width: 100%; border-collapse: collapse; border-bottom: 1.5px solid #222; }
+  .header-table td { padding: 10px 14px; vertical-align: middle; }
+  .company-info { text-align: right; font-size: 10.5px; line-height: 1.45; }
+  .company-name { font-size: 14px; font-weight: bold; }
+  .title-banner { text-align: center; font-weight: bold; font-size: 12.5px; padding: 7px; background: #f2f4f7; border-bottom: 1.5px solid #222; }
+  .details-table, .salary-table { width: 100%; border-collapse: collapse; }
+  .details-table { border-bottom: 1.5px solid #222; }
+  .details-table td { padding: 5px 8px; border: 1px solid #999; font-size: 11px; }
+  .details-table td.label { font-weight: bold; width: 22%; background: #fafafa; }
+  .details-table td.val { width: 28%; }
+  .salary-table th { background: #e9edf4; font-weight: bold; text-align: left; padding: 6px 8px; border: 1px solid #999; font-size: 11.5px; }
+  .salary-table th.amt-col { text-align: right; width: 18%; }
+  .salary-table td { padding: 5px 8px; border-left: 1px solid #999; border-right: 1px solid #999; border-bottom: 1px solid #e0e0e0; font-size: 11px; }
+  .amt { text-align: right; font-variant-numeric: tabular-nums; }
+  .total-row td { font-weight: bold; background: #f2f4f7; border-top: 1.5px solid #222; border-bottom: 1.5px solid #222; padding: 6px 8px; }
+  .net-pay-row td { font-weight: bold; font-size: 12.5px; background: #e9edf4; border-top: 1.5px solid #222; border-bottom: 1.5px solid #222; padding: 8px; }
+  .footer-note { text-align: center; font-size: 10px; font-style: italic; padding: 8px; color: #444; }
+  .status-msg { font-size: 12px; color: #005696; text-align: center; margin-top: 6px; font-weight: 600; min-height: 18px; }
+</style>
+</head>
+<body>
+
+<div class="navbar">
+  <h1>CANWIN HR Services — Live Payslip Portal</h1>
+  <span style="font-size: 12px;">Vector PDF & Auto-Emailer</span>
+</div>
+
+<div class="container">
+  <div class="panel">
+    <h2>1. Upload Monthly Payroll</h2>
+    <div class="upload-box" onclick="document.getElementById('fileInput').click()">
+      <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" />
+      <strong>Click to Upload Excel / CSV</strong>
+      <p style="margin:4px 0 0; font-size:11.5px; color:#555;">Must include Employee_Email column</p>
+    </div>
+    <div class="upload-box" style="padding:8px;" onclick="document.getElementById('logoInput').click()">
+      <input type="file" id="logoInput" accept="image/*" />
+      <span style="font-size:12px; font-weight:600;">+ Upload CANWIN Logo (Optional)</span>
+    </div>
+    <button class="btn btn-outline" onclick="downloadSampleExcel()">Download Excel Template</button>
+
+    <h2 style="margin-top:14px;">2. Employees (<span id="empCount">1</span>)</h2>
+    <div class="emp-list" id="empList"></div>
+
+    <h2>3. Export & Auto-Email</h2>
+    <div class="input-group">
+      <label>Google Apps Script Web App URL</label>
+      <input type="text" id="gasUrl" placeholder="https://script.google.com/macros/s/.../exec" />
+    </div>
+    <div class="input-group">
+      <label>HR Security Passcode</label>
+      <input type="password" id="hrSecret" placeholder="Enter SECRET_KEY" />
+    </div>
+
+    <button class="btn btn-success" id="emailAllBtn" onclick="emailAllEmployees()">Generate & Email All Payslips</button>
+    <button class="btn btn-accent" id="bulkBtn" onclick="downloadAllZIP()">Download All as ZIP</button>
+    <button class="btn btn-primary" onclick="downloadCurrentPDF()">Download Selected PDF</button>
+    <div class="status-msg" id="statusMsg"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Payslip Live Preview</h2>
+    <div class="preview-wrapper">
+      <div id="payslip-preview">
+        <div class="payslip-box" id="payslip-content"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  let employees = [{
+    Employee_ID: "EMP001",
+    Employee_Name: "Sample Employee",
+    Employee_Email: "employee@example.com",
+    Gender: "Male",
+    Designation: "Executive",
+    Month: "Dec'26",
+    Month_Days: 31,
+    Paid_Days: 31,
+    Double_Pay: 0,
+    Bank_Name: "Sample Bank",
+    Bank_Ac_No: "000000000000",
+    IFSC_Code: "SAMP0000001",
+    Basic: 15000.00,
+    HRA: 5000.00,
+    Statutory_Bonus: 1250.00,
+    Special_Allowance: 2000.00,
+    Work_Allowance: 0.00,
+    Reimbursement_Amount: 0.00,
+    Other_Allowance: 0.00,
+    Professional_Tax: 200.00,
+    TDS: 0.00,
+    EPF: 1800.00,
+    ESIC: 0.00,
+    LWF: 0.00,
+    Advance: 0.00,
+    Other_Deduction: 0.00,
+    _status: ""
+  }];
+
+  let selectedIndex = 0;
+  let customLogoDataUrl = "";
+  let customLogoFormat = "PNG";
+
+  window.onload = () => {
+    const savedUrl = localStorage.getItem("canwin_gas_url");
+    if (savedUrl) document.getElementById("gasUrl").value = savedUrl;
+    renderUI();
+  };
+
+  function fmt(val) {
+    const num = parseFloat(val);
+    return isNaN(num) ? "0.00" : num.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function numVal(val) { const n = parseFloat(val); return isNaN(n) ? 0 : n; }
+
+  function formatFullMonth(mStr) {
+    if (!mStr) return "";
+    const str = String(mStr).trim();
+    const map = { Jan:"January", Feb:"February", Mar:"March", Apr:"April", May:"May", Jun:"June", Jul:"July", Aug:"August", Sep:"September", Oct:"October", Nov:"November", Dec:"December" };
+    if (str.includes("'")) {
+      const [m, y] = str.split("'");
+      return `${map[m.trim()] || m.trim()}-20${y.trim()}`;
+    }
+    return str;
+  }
+
+  function calcTotals(emp) {
+    const basic = numVal(emp.Basic), hra = numVal(emp.HRA), statBonus = numVal(emp.Statutory_Bonus);
+    const specAllow = numVal(emp.Special_Allowance), workAllow = numVal(emp.Work_Allowance);
+    const reimb = numVal(emp.Reimbursement_Amount), otherAllow = numVal(emp.Other_Allowance);
+    const totalGross = basic + hra + statBonus + specAllow + workAllow + reimb + otherAllow;
+
+    const pt = numVal(emp.Professional_Tax), tds = numVal(emp.TDS), epf = numVal(emp.EPF);
+    const esic = numVal(emp.ESIC), lwf = numVal(emp.LWF), advance = numVal(emp.Advance), otherDed = numVal(emp.Other_Deduction);
+    const totalDed = pt + tds + epf + esic + lwf + advance + otherDed;
+    const netPay = totalGross - totalDed;
+
+    return { basic, hra, statBonus, specAllow, workAllow, reimb, otherAllow, totalGross, pt, tds, epf, esic, lwf, advance, otherDed, totalDed, netPay };
+  }
+
+  // HTML Live Preview Builder
+  function buildPayslipHTML(emp) {
+    const c = calcTotals(emp);
+    const logoBlock = customLogoDataUrl
+      ? `<img src="${customLogoDataUrl}" style="max-height: 55px;" />`
+      : `<div style="font-family: Arial, sans-serif; line-height: 1.1;"><span style="font-size: 26px; font-weight: 900; color: #005696;">CANWIN</span><br/><span style="font-size: 9.5px; font-weight: bold; color: #E65100;">Your Success - Our Passion</span></div>`;
+
+    return `
+      <table class="header-table">
+        <tr>
+          <td style="width: 35%;">${logoBlock}</td>
+          <td class="company-info" style="width: 65%;">
+            <div class="company-name">CANWIN HR SERVICES PVT LTD</div>
+            4th Floor Zed One Building, 6/A KHB Colony, 7th Block Koramangala<br/>Bengaluru, Karnataka-560095
+          </td>
+        </tr>
+      </table>
+      <div class="title-banner">Payslip For The Month Of ${formatFullMonth(emp.Month)}</div>
+      <table class="details-table">
+        <tr><td class="label">Employee Id:</td><td class="val">${emp.Employee_ID || ""}</td><td class="label">Month Days:</td><td class="val">${emp.Month_Days || 0}</td></tr>
+        <tr><td class="label">Employee Name:</td><td class="val">${emp.Employee_Name || ""}</td><td class="label">Paid Days:</td><td class="val">${emp.Paid_Days || 0}</td></tr>
+        <tr><td class="label">Gender:</td><td class="val">${emp.Gender || ""}</td><td class="label">Double Pay:</td><td class="val">${emp.Double_Pay || 0}</td></tr>
+        <tr><td class="label">Designation:</td><td class="val">${emp.Designation || ""}</td><td class="label">Bank Name:</td><td class="val">${emp.Bank_Name || ""}</td></tr>
+        <tr><td class="label">Month:</td><td class="val">${emp.Month || ""}</td><td class="label">Bank A/c No:</td><td class="val">${emp.Bank_Ac_No || ""}</td></tr>
+        <tr><td class="label"></td><td class="val"></td><td class="label">IFSC Code:</td><td class="val">${emp.IFSC_Code || ""}</td></tr>
+      </table>
+      <table class="salary-table">
+        <thead><tr><th style="width:32%;">Earnings</th><th class="amt-col">Amount</th><th style="width:32%;">Deduction</th><th class="amt-col">Amount</th></tr></thead>
+        <tbody>
+          <tr><td>Basic</td><td class="amt">${fmt(c.basic)}</td><td>Professional Tax</td><td class="amt">${fmt(c.pt)}</td></tr>
+          <tr><td>HRA</td><td class="amt">${fmt(c.hra)}</td><td>TDS</td><td class="amt">${fmt(c.tds)}</td></tr>
+          <tr><td>Statutory Bonus</td><td class="amt">${fmt(c.statBonus)}</td><td>EPF</td><td class="amt">${fmt(c.epf)}</td></tr>
+          <tr><td>Special Allowance</td><td class="amt">${fmt(c.specAllow)}</td><td>ESIC</td><td class="amt">${fmt(c.esic)}</td></tr>
+          <tr><td>Work Allowance</td><td class="amt">${fmt(c.workAllow)}</td><td>LWF</td><td class="amt">${fmt(c.lwf)}</td></tr>
+          <tr><td>Reimbursement Amount</td><td class="amt">${fmt(c.reimb)}</td><td>Advance</td><td class="amt">${fmt(c.advance)}</td></tr>
+          <tr><td>Other Allowance</td><td class="amt">${fmt(c.otherAllow)}</td><td>Other Deduction</td><td class="amt">${fmt(c.otherDed)}</td></tr>
+          <tr class="total-row"><td>Total Gross Earning</td><td class="amt">${fmt(c.totalGross)}</td><td>Total Deduction</td><td class="amt">${fmt(c.totalDed)}</td></tr>
+          <tr class="net-pay-row"><td>Net Pay For The Month</td><td class="amt">${fmt(c.netPay)}</td><td></td><td></td></tr>
+        </tbody>
+      </table>
+      <div class="footer-note">*This is system generated payslip and does not require signature</div>`;
+  }
+
+  // CRISP VECTOR PDF GENERATOR (Centered on A4, zero clipping, sharp selectable text)
+  function createVectorPDF(emp) {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+    const c = calcTotals(emp);
+    const fullMonth = formatFullMonth(emp.Month);
+
+    const margin = 14;
+    const pageWidth = 210;
+    const contentWidth = pageWidth - margin * 2; // 182mm exact
+    let y = 16;
+
+    // 1. Header Box
+    doc.setDrawColor(40, 40, 40);
+    doc.setLineWidth(0.4);
+    doc.rect(margin, y, contentWidth, 24);
+
+    if (customLogoDataUrl) {
+      try {
+        doc.addImage(customLogoDataUrl, customLogoFormat, margin + 4, y + 3, 42, 18);
+      } catch (e) {
+        drawTextLogo(doc, margin + 4, y + 11);
+      }
+    } else {
+      drawTextLogo(doc, margin + 4, y + 11);
+    }
+
+    // Company Address (Right-aligned)
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(11);
+    doc.setTextColor(0, 0, 0);
+    doc.text("CANWIN HR SERVICES PVT LTD", margin + contentWidth - 4, y + 8, { align: "right" });
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8.2);
+    doc.setTextColor(50, 50, 50);
+    doc.text("4th Floor Zed One Building, 6/A KHB Colony, 7th Block Koramangala", margin + contentWidth - 4, y + 13.5, { align: "right" });
+    doc.text("Bengaluru, Karnataka-560095", margin + contentWidth - 4, y + 18, { align: "right" });
+
+    y += 24;
+
+    // 2. Title Banner
+    doc.setFillColor(242, 244, 247);
+    doc.rect(margin, y, contentWidth, 8.5, "FD");
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(10);
+    doc.setTextColor(15, 15, 15);
+    doc.text(`Payslip For The Month Of ${fullMonth}`, pageWidth / 2, y + 5.7, { align: "center" });
+
+    y += 8.5;
+
+    // 3. Employee Details Table
+    doc.autoTable({
+      startY: y,
+      margin: { left: margin, right: margin },
+      tableWidth: contentWidth,
+      theme: "grid",
+      styles: {
+        font: "helvetica",
+        fontSize: 8.8,
+        cellPadding: { top: 2.2, right: 3, bottom: 2.2, left: 3 },
+        lineColor: [140, 140, 140],
+        lineWidth: 0.25,
+        textColor: [20, 20, 20]
+      },
+      columnStyles: {
+        0: { fontStyle: "bold", fillColor: [250, 250, 250], cellWidth: 38 },
+        1: { cellWidth: 53 },
+        2: { fontStyle: "bold", fillColor: [250, 250, 250], cellWidth: 38 },
+        3: { cellWidth: 53 }
+      },
+      body: [
+        ["Employee Id:", String(emp.Employee_ID || ""), "Month Days:", String(emp.Month_Days || 0)],
+        ["Employee Name:", String(emp.Employee_Name || ""), "Paid Days:", String(emp.Paid_Days || 0)],
+        ["Gender:", String(emp.Gender || ""), "Double Pay:", String(emp.Double_Pay || 0)],
+        ["Designation:", String(emp.Designation || ""), "Bank Name:", String(emp.Bank_Name || "")],
+        ["Month:", String(emp.Month || ""), "Bank A/c No:", String(emp.Bank_Ac_No || "")],
+        ["", "", "IFSC Code:", String(emp.IFSC_Code || "")]
+      ]
+    });
+
+    y = doc.lastAutoTable.finalY;
+
+    // 4. Earnings & Deductions Table
+    doc.autoTable({
+      startY: y,
+      margin: { left: margin, right: margin },
+      tableWidth: contentWidth,
+      theme: "grid",
+      styles: {
+        font: "helvetica",
+        fontSize: 8.8,
+        cellPadding: { top: 2.4, right: 3, bottom: 2.4, left: 3 },
+        lineColor: [140, 140, 140],
+        lineWidth: 0.25,
+        textColor: [20, 20, 20]
+      },
+      headStyles: {
+        fillColor: [233, 237, 244],
+        textColor: [15, 15, 15],
+        fontStyle: "bold",
+        lineColor: [120, 120, 120],
+        lineWidth: 0.3
+      },
+      columnStyles: {
+        0: { cellWidth: 58 },
+        1: { halign: "right", cellWidth: 33 },
+        2: { cellWidth: 58 },
+        3: { halign: "right", cellWidth: 33 }
+      },
+      head: [[
+        { content: "Earnings", styles: { halign: "left" } },
+        { content: "Amount", styles: { halign: "right" } },
+        { content: "Deduction", styles: { halign: "left" } },
+        { content: "Amount", styles: { halign: "right" } }
+      ]],
+      body: [
+        ["Basic", fmt(c.basic), "Professional Tax", fmt(c.pt)],
+        ["HRA", fmt(c.hra), "TDS", fmt(c.tds)],
+        ["Statutory Bonus", fmt(c.statBonus), "EPF", fmt(c.epf)],
+        ["Special Allowance", fmt(c.specAllow), "ESIC", fmt(c.esic)],
+        ["Work Allowance", fmt(c.workAllow), "LWF", fmt(c.lwf)],
+        ["Reimbursement Amount", fmt(c.reimb), "Advance", fmt(c.advance)],
+        ["Other Allowance", fmt(c.otherAllow), "Other Deduction", fmt(c.otherDed)],
+        [
+          { content: "Total Gross Earning", styles: { fontStyle: "bold", fillColor: [242, 244, 247] } },
+          { content: fmt(c.totalGross), styles: { fontStyle: "bold", fillColor: [242, 244, 247] } },
+          { content: "Total Deduction", styles: { fontStyle: "bold", fillColor: [242, 244, 247] } },
+          { content: fmt(c.totalDed), styles: { fontStyle: "bold", fillColor: [242, 244, 247] } }
+        ],
+        [
+          { content: "Net Pay For The Month", styles: { fontStyle: "bold", fontSize: 9.8, fillColor: [233, 237, 244] } },
+          { content: fmt(c.netPay), styles: { fontStyle: "bold", fontSize: 9.8, fillColor: [233, 237, 244] } },
+          { content: "", styles: { fillColor: [233, 237, 244] } },
+          { content: "", styles: { fillColor: [233, 237, 244] } }
+        ]
+      ]
+    });
+
+    y = doc.lastAutoTable.finalY;
+
+    // 5. Footer Box + Outer Border Frame
+    doc.setDrawColor(40, 40, 40);
+    doc.setLineWidth(0.35);
+    doc.rect(margin, y, contentWidth, 8);
+    doc.setFont("helvetica", "italic");
+    doc.setFontSize(8);
+    doc.setTextColor(70, 70, 70);
+    doc.text("*This is system generated payslip and does not require signature", pageWidth / 2, y + 5.2, { align: "center" });
+
+    // Outer crisp border around entire payslip
+    doc.setLineWidth(0.45);
+    doc.rect(margin, 16, contentWidth, (y + 8) - 16);
+
+    return doc;
+  }
+
+  function drawTextLogo(doc, x, y) {
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(20);
+    doc.setTextColor(0, 86, 150);
+    doc.text("CANWIN", x, y);
+
+    doc.setFontSize(7.5);
+    doc.setTextColor(230, 81, 0);
+    doc.text("Your Success - Our Passion", x, y + 4.5);
+  }
+
+  function renderUI() {
+    document.getElementById("empCount").textContent = employees.length;
+    const listEl = document.getElementById("empList");
+    listEl.innerHTML = "";
+    employees.forEach((emp, idx) => {
+      const div = document.createElement("div");
+      div.className = "emp-item" + (idx === selectedIndex ? " active" : "");
+      let badgeHtml = "";
+      if (emp._status === "sent") badgeHtml = `<span class="badge sent">Sent</span>`;
+      else if (emp._status === "error") badgeHtml = `<span class="badge err">Error</span>`;
+
+      div.innerHTML = `
+        <div>
+          <div>${emp.Employee_Name || "Unnamed"} ${badgeHtml}</div>
+          <div class="emp-sub">${emp.Employee_ID || ""} • ${emp.Employee_Email || "No Email"}</div>
+        </div>
+        <span style="font-size:11px; color:#555;">${emp.Month || ""}</span>`;
+      div.onclick = () => { selectedIndex = idx; renderUI(); };
+      listEl.appendChild(div);
+    });
+    if (employees[selectedIndex]) {
+      document.getElementById("payslip-content").innerHTML = buildPayslipHTML(employees[selectedIndex]);
+    }
+  }
+
+  document.getElementById("fileInput").addEventListener("change", function(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(evt) {
+      const workbook = XLSX.read(new Uint8Array(evt.target.result), { type: "array" });
+      const rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { raw: false });
+      if (rows.length > 0) {
+        employees = rows.map(r => ({ ...r, _status: "" }));
+        selectedIndex = 0;
+        renderUI();
+        document.getElementById("statusMsg").textContent = `Loaded ${rows.length} employee(s).`;
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  });
+
+  document.getElementById("logoInput").addEventListener("change", function(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    customLogoFormat = file.type.includes("jpeg") || file.type.includes("jpg") ? "JPEG" : "PNG";
+    const reader = new FileReader();
+    reader.onload = function(evt) { customLogoDataUrl = evt.target.result; renderUI(); };
+    reader.readAsDataURL(file);
+  });
+
+  function downloadCurrentPDF() {
+    const emp = employees[selectedIndex];
+    if (!emp) return;
+    const filename = `${emp.Employee_ID}-${emp.Employee_Name}-${emp.Month}.pdf`;
+    const doc = createVectorPDF(emp);
+    doc.save(filename);
+  }
+
+  async function downloadAllZIP() {
+    const btn = document.getElementById("bulkBtn");
+    const status = document.getElementById("statusMsg");
+    btn.disabled = true;
+    const zip = new JSZip();
+
+    for (let i = 0; i < employees.length; i++) {
+      const emp = employees[i];
+      status.textContent = `Generating ${i + 1} of ${employees.length}...`;
+      const filename = `${emp.Employee_ID}-${emp.Employee_Name}-${emp.Month}.pdf`;
+      const doc = createVectorPDF(emp);
+      const pdfBlob = doc.output("blob");
+      zip.file(filename, pdfBlob);
+    }
+    const zipBlob = await zip.generateAsync({ type: "blob" });
+    saveAs(zipBlob, `CANWIN_Payslips_${employees[0]?.Month || "Batch"}.zip`);
+    btn.disabled = false;
+    status.textContent = `ZIP downloaded for ${employees.length} employees.`;
+  }
+
+  async function emailAllEmployees() {
+    const gasUrl = document.getElementById("gasUrl").value.trim();
+    const secret = document.getElementById("hrSecret").value.trim();
+    const status = document.getElementById("statusMsg");
+    const btn = document.getElementById("emailAllBtn");
+
+    if (!gasUrl || !secret) {
+      alert("Please enter both the Google Apps Script Web App URL and your HR Passcode.");
+      return;
+    }
+    localStorage.setItem("canwin_gas_url", gasUrl);
+
+    if (!confirm(`Send payslip emails to ${employees.length} employee(s)?`)) return;
+
+    btn.disabled = true;
+    let sentCount = 0;
+
+    for (let i = 0; i < employees.length; i++) {
+      const emp = employees[i];
+      status.textContent = `Generating & emailing ${i + 1}/${employees.length}: ${emp.Employee_Name}...`;
+
+      const fileName = `${emp.Employee_ID}-${emp.Employee_Name}-${emp.Month}.pdf`;
+      const doc = createVectorPDF(emp);
+      const dataUri = doc.output("datauristring");
+      const pdfBase64 = dataUri.split(',')[1];
+
+      try {
+        const res = await fetch(gasUrl, {
+          method: "POST",
+          body: JSON.stringify({
+            secret: secret,
+            email: emp.Employee_Email,
+            empName: emp.Employee_Name,
+            empId: emp.Employee_ID,
+            monthTitle: formatFullMonth(emp.Month),
+            fileName: fileName,
+            pdfBase64: pdfBase64
+          })
+        });
+        const result = await res.json();
+        if (result.status === "sent") {
+          emp._status = "sent";
+          sentCount++;
+        } else {
+          emp._status = "error";
+          console.error(emp.Employee_ID, result.message);
+        }
+      } catch (err) {
+        emp._status = "error";
+        console.error(emp.Employee_ID, err);
+      }
+      renderUI();
+    }
+
+    btn.disabled = false;
+    status.textContent = `Done! Successfully sent ${sentCount} of ${employees.length} payslips.`;
+  }
+
+  function downloadSampleExcel() {
+    const cleanData = [{
+      Employee_ID: "EMP001",
+      Employee_Name: "Sample Employee",
+      Employee_Email: "employee@example.com",
+      Gender: "Male",
+      Designation: "Executive",
+      Month: "Dec'26",
+      Month_Days: 31,
+      Paid_Days: 31,
+      Double_Pay: 0,
+      Bank_Name: "Sample Bank",
+      Bank_Ac_No: "000000000000",
+      IFSC_Code: "SAMP0000001",
+      Basic: 15000.00,
+      HRA: 5000.00,
+      Statutory_Bonus: 1250.00,
+      Special_Allowance: 2000.00,
+      Work_Allowance: 0.00,
+      Reimbursement_Amount: 0.00,
+      Other_Allowance: 0.00,
+      Professional_Tax: 200.00,
+      TDS: 0.00,
+      EPF: 1800.00,
+      ESIC: 0.00,
+      LWF: 0.00,
+      Advance: 0.00,
+      Other_Deduction: 0.00
+    }];
+    const ws = XLSX.utils.json_to_sheet(cleanData);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Payroll_Data");
+    XLSX.writeFile(wb, "CANWIN_Payroll_Template.xlsx");
+  }
+</script>
+</body>
+</html>
